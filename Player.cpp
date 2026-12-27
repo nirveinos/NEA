@@ -8,6 +8,22 @@
 
 Vector3 forward = {0.0f,0.0f,1.0f};
 
+Player::Player(Model Nmodel){
+    model = Nmodel;
+    box = GetModelBoundingBox(model);
+    size = {box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z};
+    box.min = {
+        position.x - (size.x/2),
+        position.y - (size.y/2),
+        position.z - (size.z/2)
+    };
+    box.max = {
+        position.x + (size.x/2),
+        position.y + (size.y/2),
+        position.z + (size.z/2)
+    };
+}
+
 void Player::draw(void)
 {
     DrawModelEx(model,(Vector3){position.x,position.y + (size.y/2),position.z},(Vector3){0.0f,1.0f,0.0f},angle,(Vector3){1.0f,1.0f,1.0f},BLUE);
@@ -45,7 +61,7 @@ void Player::move(float dt)
 
     if (jumping && onGround)
     {
-        verticalVelocity = 10.0f;
+        verticalVelocity = jumpVelocity;
         onGround = false;
         speed = airSpeed;
     }
@@ -63,4 +79,15 @@ void Player::move(float dt)
     }
 
     angle = (-lookRotation.x) * RAD2DEG;
+
+    box.min = {
+        position.x - (size.x/2),
+        position.y - (size.y/2),
+        position.z - (size.z/2)
+    };
+    box.max = {
+        position.x + (size.x/2),
+        position.y + (size.y/2),
+        position.z + (size.z/2)
+    };
 }

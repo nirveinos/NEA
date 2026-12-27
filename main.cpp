@@ -2,21 +2,33 @@
 #include "raymath.h"
 #include <iostream>
 #include "Player.h"
+#include "World.h"
 
 int screenWidth = 800;
 int screenHeight = 450;
 
 void updateCamera(Camera3D& camera, Player& player);
 
+
 int main(void){
     
     InitWindow(screenWidth,screenHeight,"NEA game");
-    Player player;
-    player.position = (Vector3){0.0f,0.0f,0.0f};
-    player.size = (Vector3){5.0f,5.0f,5.0f};
-    Mesh playerMesh = GenMeshCube(player.size.x,player.size.y,player.size.z);
+    Mesh a = GenMeshCube(10,10,10);
+    Model testObject = LoadModelFromMesh(a);
+    Object object1 = Object((Vector3){20,0.0f,30.0f},testObject);
+    Object objects[5];
+    objects[0] = object1;
+    Scene testScene;
+    testScene.LoadScene(objects,1);
+
+
+    //initializing player
+    Mesh playerMesh = GenMeshCube(5.0f,5.0f,5.0f);
     Model playermodel = LoadModelFromMesh(playerMesh);
-    player.model = playermodel;
+    Player player(playermodel);
+    player.position = (Vector3){0.0f,0.0f,0.0f};
+
+    //initializing camera
     Camera3D camera;
     camera.position = (Vector3){0.0f,0.0f,0.0f};
     camera.target = player.position;
@@ -27,22 +39,30 @@ int main(void){
 
     DisableCursor();
     SetTargetFPS(60);
+
+
     while (!WindowShouldClose())
     {
         float delta = GetFrameTime();
-        player.move(delta);
-        updateCamera(camera,player);
-        BeginDrawing();
-        ClearBackground(RAYWHITE);
 
-        BeginMode3D(camera);
-        DrawGrid(10,10);
-        player.draw();
-        EndMode3D();
+
+        player.move(delta);
+        testScene.checkCollisions(player);
+        updateCamera(camera,player);
+
+
+        BeginDrawing();
+            ClearBackground(RAYWHITE);
+            BeginMode3D(camera);
+                DrawGrid(10,10);
+                player.draw();
+                testScene.DrawScene();
+            EndMode3D();
         EndDrawing(); 
     }
+
+    //once game has been closed
     CloseWindow();
-    
     return 0;
 }
 
@@ -72,3 +92,4 @@ void updateCamera(Camera3D& camera, Player& player)
     };
     camera.up = {0.0f, 1.0f, 0.0f};
 }
+
