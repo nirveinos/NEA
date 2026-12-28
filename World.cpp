@@ -1,6 +1,6 @@
 #include "raylib.h"
 #include "World.h"
-
+#include <iostream>
 BoundingBox getOverLappingBox(BoundingBox a, BoundingBox b){
     BoundingBox overlap;
     overlap.min = {
@@ -27,6 +27,7 @@ Object::Object(Vector3 Nposition,Model Nmodel){
 
     box = GetModelBoundingBox(model);
     size = {box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z};
+    position.y += (size.y/2);
     box.min = {
         position.x - (size.x/2),
         position.y - (size.y/2),
@@ -38,61 +39,167 @@ Object::Object(Vector3 Nposition,Model Nmodel){
         position.z + (size.z/2)
     };
 
-    position.y += (size.y/2);
+
 
 }
 
 void Object::draw(void){
-    DrawModel(model,position,1.0f,BLUE);
+    DrawModel(model,position,1.0f,GREEN);
+    DrawBoundingBox(box, RED);
 };
 
+void Object::Interact(void){
+    //just so that the interact works
+};
 
-void Scene::addObject(Object object){
-    objects.emplace_back(object);
+InteractiveObject::InteractiveObject()
+    :Object()
+{
+    interacting = false;
+    type = objectType::INTERACTIVE;
 }
 
-void Scene::LoadScene(Object level_objects[],int count){
-    for(int i =0;i<count;i++){
-        addObject(level_objects[i]);
-    }
+InteractiveObject::InteractiveObject(Vector3 Nposition, Model Nmodel)
+: Object(Nposition,Nmodel)
+{
+    interacting = false;
+    type = objectType::INTERACTIVE;
 }
 
-void Scene::DrawScene(void){
-    int size = objects.size();
-    if(size > 0){
-        for(Object& object : objects){
-            object.draw();
-        }
+void InteractiveObject::Interact(void){
+    interacting = true;
+    std::cout<<"interacted with object"<<std::endl;
+}
+
+
+void Scene::addObject(std::unique_ptr<Object> object)
+{
+    objects.emplace_back(std::move(object));
+}
+
+
+void Scene::DrawScene()
+{
+    for (auto& object : objects)
+    {
+        object->draw();
     }
 }
 void Scene::checkCollisions(Player& player){
-    for(Object& object : objects){
+    nearbyObject = nullptr;
+    for (auto& objectPtr : objects)
+    {
+        Object& object = *objectPtr;
         if(CheckCollisionBoxes(player.box,object.box)){
             BoundingBox overlap = getOverLappingBox(player.box,object.box);
             float overlapX = overlap.max.x - overlap.min.x;
             float overlapY = overlap.max.y - overlap.min.y;
             float overlapZ = overlap.max.z - overlap.min.z;
-
+            
             float minOverlap = fminf(overlapX,fminf(overlapY,overlapZ));
-
+            float dt = GetFrameTime();
+            float down = player.verticalVelocity > 0 ? 1.0f : -0.25f;
             if (minOverlap == overlapX){
                 if (player.position.x < object.position.x)
                     player.position.x -= overlapX;
                 else
                     player.position.x += overlapX;
+                
+                player.verticalVelocity -= object.sideFriction * dt * down;
             }
             else if (minOverlap == overlapY){
                 if (player.position.y < object.position.y)
                     player.position.y -= overlapY;
                 else
+                {
                     player.position.y += overlapY;
+                    player.onGround = true;
+                }
             }
             else if (minOverlap == overlapZ){
                 if (player.position.z < object.position.z)
                     player.position.z -= overlapZ;
                 else
                     player.position.z += overlapZ;
+                player.verticalVelocity -= object.sideFriction * dt * down;
+            }
+        }
+        if (object.type == INTERACTIVE && CheckCollisionBoxSphere(object.box,player.position,player.interactionRadius))
+        {
+            auto* interactive =
+                dynamic_cast<InteractiveObject*>(&object);
+
+            if (interactive && !interactive->interacting)
+            {
+                nearbyObject = interactive;
+
+                if (IsKeyPressed(KEY_E))
+                {
+                    interactive->Interact();
+                }
             }
         }
     }
+}
+
+void Scene::Play(Player& player , Camera3D& camera , float delta){
+    player.move(delta);
+    checkCollisions(player);
+    updateCamera(camera,player);
+}
+
+void Scene::DrawUI()
+{
+    if (nearbyObject == nullptr) return;
+
+    const char* message = "[E] Press E to interact";
+
+    int fontSize = 20;
+    int textWidth = MeasureText(message, fontSize);
+
+    int screenX = (GetScreenWidth() - textWidth) / 2;
+    int screenY = GetScreenHeight() - 100;
+
+    DrawRectangle(
+        screenX - 12,
+        screenY - 8,
+        textWidth + 24,
+        fontSize + 16,
+        Fade(BLACK, 0.75f)
+    );
+
+    DrawText(
+        message,
+        screenX,
+        screenY,
+        fontSize,
+        WHITE
+    );
+}
+
+void updateCamera(Camera3D& camera, Player& player)
+{
+    float distance = 12.0f;
+    float height = 5.0f;
+    float sideOffset = 2.0f;
+
+    float yaw = player.lookRotation.x;
+    float upDown = player.lookRotation.y;
+
+
+    float rightX = -sinf(yaw);
+    float rightZ = cosf(yaw);
+
+    camera.position = {
+        player.position.x - cosf(yaw) * distance + rightX * sideOffset,
+        player.position.y + player.size.y / 2.0f + height + sinf(upDown) * distance,
+        player.position.z - sinf(yaw) * distance + rightZ * sideOffset
+    };
+
+    camera.target = {
+        player.position.x + rightX * sideOffset,
+        player.position.y + player.size.y /2,
+        player.position.z + rightZ * sideOffset
+    };
+    camera.up = {0.0f, 1.0f, 0.0f};
 }

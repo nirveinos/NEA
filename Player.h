@@ -18,7 +18,8 @@ class Player{
         float airSpeed = 12.0f;
         float regularSpeed = 10.0f;
         float verticalVelocity = 0.0f;
-        float jumpVelocity = 15.0f;
+        float jumpVelocity = 20.0f;
+        float interactionRadius = 10.0f;
 
         bool alive;
         bool onGround;
@@ -26,5 +27,6 @@ class Player{
         Player(Model Nmodel);
         void draw(void);
         void move(float dt);
+        void updateBox(void);
 
 };

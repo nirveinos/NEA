@@ -12,21 +12,14 @@ Player::Player(Model Nmodel){
     model = Nmodel;
     box = GetModelBoundingBox(model);
     size = {box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z};
-    box.min = {
-        position.x - (size.x/2),
-        position.y - (size.y/2),
-        position.z - (size.z/2)
-    };
-    box.max = {
-        position.x + (size.x/2),
-        position.y + (size.y/2),
-        position.z + (size.z/2)
-    };
+    position.y += size.y/2;
+    updateBox();
 }
 
 void Player::draw(void)
 {
-    DrawModelEx(model,(Vector3){position.x,position.y + (size.y/2),position.z},(Vector3){0.0f,1.0f,0.0f},angle,(Vector3){1.0f,1.0f,1.0f},BLUE);
+    DrawModelEx(model,position,(Vector3){0.0f,1.0f,0.0f},angle,(Vector3){1.0f,1.0f,1.0f},BLUE);
+    DrawBoundingBox(box, RED);
 }
 
 void Player::move(float dt)
@@ -69,9 +62,9 @@ void Player::move(float dt)
     verticalVelocity -= GRAVITY * dt;
     position.y += verticalVelocity * dt;
 
-    if (position.y <= 0.0f)
+    if (position.y <= size.y/2)
     {
-        position.y = 0.0f;
+        position.y = size.y/2;
         verticalVelocity = 0.0f;
         onGround = true;
         speed = regularSpeed;
@@ -79,15 +72,36 @@ void Player::move(float dt)
     }
 
     angle = (-lookRotation.x) * RAD2DEG;
+    
+    updateBox();
+
+    
+}
+
+void Player::updateBox(void)
+{
+    float radians = angle * DEG2RAD;
+
+    float halfX = size.x / 2.0f;
+    float halfZ = size.z / 2.0f;
+
+    float rotatedHalfX =
+        fabsf(cosf(radians)) * halfX +
+        fabsf(sinf(radians)) * halfZ;
+
+    float rotatedHalfZ =
+        fabsf(sinf(radians)) * halfX +
+        fabsf(cosf(radians)) * halfZ;
 
     box.min = {
-        position.x - (size.x/2),
-        position.y - (size.y/2),
-        position.z - (size.z/2)
+        position.x - rotatedHalfX,
+        position.y - size.y / 2.0f,
+        position.z - rotatedHalfZ
     };
+
     box.max = {
-        position.x + (size.x/2),
-        position.y + (size.y/2),
-        position.z + (size.z/2)
+        position.x + rotatedHalfX,
+        position.y + size.y / 2.0f,
+        position.z + rotatedHalfZ
     };
 }
