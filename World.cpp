@@ -1,6 +1,7 @@
 #include "raylib.h"
 #include "World.h"
 #include <iostream>
+
 BoundingBox getOverLappingBox(BoundingBox a, BoundingBox b){
     BoundingBox overlap;
     overlap.min = {
@@ -16,6 +17,7 @@ BoundingBox getOverLappingBox(BoundingBox a, BoundingBox b){
     return overlap;
 }
 
+//object
 Object::Object(void){
     size = (Vector3){0.0f,0.0f,0.0f};
     position = (Vector3){0.0f,0.0f,0.0f};
@@ -52,18 +54,16 @@ void Object::Interact(void){
     //just so that the interact works
 };
 
+//interactive object
 InteractiveObject::InteractiveObject()
     :Object()
 {
     interacting = false;
-    type = objectType::INTERACTIVE;
 }
-
 InteractiveObject::InteractiveObject(Vector3 Nposition, Model Nmodel)
 : Object(Nposition,Nmodel)
 {
     interacting = false;
-    type = objectType::INTERACTIVE;
 }
 
 void InteractiveObject::Interact(void){
@@ -71,12 +71,11 @@ void InteractiveObject::Interact(void){
     std::cout<<"interacted with object"<<std::endl;
 }
 
-
+//scene
 void Scene::addObject(std::unique_ptr<Object> object)
 {
     objects.emplace_back(std::move(object));
 }
-
 
 void Scene::DrawScene()
 {
@@ -85,7 +84,18 @@ void Scene::DrawScene()
         object->draw();
     }
 }
-void Scene::checkCollisions(Player& player){
+
+void Scene::Update(Player& player , Camera3D& camera , float delta){
+}
+
+void Scene::DrawUI(){
+}
+
+void Scene::updateCamera(Camera3D& camera, Player& player){
+}
+
+//gamescene
+void GameScene::checkCollisions(Player& player){
     nearbyObject = nullptr;
     for (auto& objectPtr : objects)
     {
@@ -107,13 +117,21 @@ void Scene::checkCollisions(Player& player){
                 
                 player.verticalVelocity -= object.sideFriction * dt * down;
             }
-            else if (minOverlap == overlapY){
-                if (player.position.y < object.position.y)
-                    player.position.y -= overlapY;
-                else
+            else if (minOverlap == overlapY)
+            {
+                if (player.position.y >= object.position.y)
                 {
                     player.position.y += overlapY;
+
+                    player.verticalVelocity = 0.0f;
                     player.onGround = true;
+                }
+                else
+                {
+                    player.position.y -= overlapY;
+
+                    if (player.verticalVelocity > 0.0f)
+                        player.verticalVelocity = 0.0f;
                 }
             }
             else if (minOverlap == overlapZ){
@@ -124,10 +142,9 @@ void Scene::checkCollisions(Player& player){
                 player.verticalVelocity -= object.sideFriction * dt * down;
             }
         }
-        if (object.type == INTERACTIVE && CheckCollisionBoxSphere(object.box,player.position,player.interactionRadius))
+        if (CheckCollisionBoxSphere(object.box,player.position,player.interactionRadius))
         {
-            auto* interactive =
-                dynamic_cast<InteractiveObject*>(&object);
+            auto* interactive = dynamic_cast<InteractiveObject*>(&object);
 
             if (interactive && !interactive->interacting)
             {
@@ -136,19 +153,22 @@ void Scene::checkCollisions(Player& player){
                 if (IsKeyPressed(KEY_E))
                 {
                     interactive->Interact();
+                    if (interactive->interacting){
+                        finished = true;
+                    }
                 }
             }
         }
     }
 }
 
-void Scene::Play(Player& player , Camera3D& camera , float delta){
+void GameScene::Update(Player& player , Camera3D& camera , float delta){
     player.move(delta);
     checkCollisions(player);
     updateCamera(camera,player);
 }
 
-void Scene::DrawUI()
+void GameScene::DrawUI()
 {
     if (nearbyObject == nullptr) return;
 
@@ -177,7 +197,7 @@ void Scene::DrawUI()
     );
 }
 
-void updateCamera(Camera3D& camera, Player& player)
+void GameScene::updateCamera(Camera3D& camera, Player& player)
 {
     float distance = 12.0f;
     float height = 5.0f;
@@ -202,4 +222,51 @@ void updateCamera(Camera3D& camera, Player& player)
         player.position.z + rightZ * sideOffset
     };
     camera.up = {0.0f, 1.0f, 0.0f};
+}
+
+//cutscene
+void CutScene::Update(Player& player,Camera3D& camera,float delta) {
+    // Finish if there are no instructions left
+    if (currentInstructionIndex >= instructions.size()) {
+        finished = true;
+        return;
+    }
+
+    CutsceneInstruction& instruction = instructions[currentInstructionIndex];
+
+    if (!started) {
+        startPosition = camera.position;
+        currentMovementTimer = 0.0f;
+
+        camera.target = instruction.target;
+        camera.up = instruction.up;
+
+        started = true;
+        std::cout<<"Instruction"<<currentInstructionIndex<<"finished"<<std::endl;
+    }
+
+    currentMovementTimer += delta;
+
+    float progress = 1.0f;
+
+    if (instruction.time > 0.0f) {
+        progress = Clamp(currentMovementTimer / instruction.time,0.0f,1.0f);
+    }
+
+    camera.position = Vector3Lerp(startPosition,instruction.position,progress);
+
+    if (progress >= 1.0f) {
+        currentInstructionIndex++;
+        started = false;
+
+        if (currentInstructionIndex >= instructions.size()) {
+            finished = true;
+        }
+    }
+}
+
+void CutScene::addInstructions(const CutsceneInstruction newInstructions[],int number) {
+    for (int i = 0; i < number; i++) {
+        instructions.emplace_back(newInstructions[i]);
+    }
 }

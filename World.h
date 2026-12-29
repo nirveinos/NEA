@@ -3,14 +3,9 @@
 #include "raylib.h"
 #include <vector>
 #include <memory>
-#include <utility>
 #include "Player.h"
 
 BoundingBox getOverLappingBox(BoundingBox a, BoundingBox b);
-typedef enum {
-    REGULAR,
-    INTERACTIVE
-}objectType;
 class Object{
     public:
         virtual ~Object() = default;
@@ -22,7 +17,6 @@ class Object{
 
         BoundingBox box;
         
-        objectType type = REGULAR;
 
         float sideFriction = 20.0f;
 
@@ -44,16 +38,52 @@ class InteractiveObject : public Object{
 
 class Scene{
     public:
+        virtual ~Scene() = default;
+
         std::vector<std::unique_ptr<Object>> objects;
+        bool finished = false;
+
+
+        virtual void addObject(std::unique_ptr<Object> object);
+        virtual void DrawScene();
+        virtual void Update(Player& player, Camera3D& camera, float delta);
+        virtual void DrawUI();
+        virtual void updateCamera(Camera3D& camera, Player& player);
+};
+
+class GameScene : public Scene{
+    public:
         InteractiveObject* nearbyObject = nullptr;
 
-
-        void addObject(std::unique_ptr<Object> object);
-        void DrawScene(void);
         void checkCollisions(Player& player);
-        void Play(Player& player, Camera3D& camera, float delta);
-        void DrawUI();
+        void Update(Player& player, Camera3D& camera, float delta) override;
+        void DrawUI() override;
+        void updateCamera(Camera3D& camera, Player& player) override;
 };
 
 
-void updateCamera(Camera3D& camera, Player& player);
+struct CutsceneInstruction {
+    Vector3 position;
+    Vector3 target;
+    Vector3 up;
+
+    float time;
+
+    bool completed = false;
+};
+
+class CutScene : public Scene {
+    private:
+        std::vector<CutsceneInstruction> instructions;
+
+        int currentInstructionIndex = 0;
+        float currentMovementTimer = 0.0f;
+
+        bool started = false;
+        Vector3 startPosition = {0, 0, 0};
+
+    public:
+        void Update(Player& player, Camera3D& camera,float delta) override;
+
+        void addInstructions(const CutsceneInstruction newInstructions[],int number);
+};

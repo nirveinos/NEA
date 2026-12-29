@@ -1,65 +1,47 @@
 #include "raylib.h"
 #include "raymath.h"
-#include <iostream>
+
 #include "Player.h"
 #include "World.h"
+#include "SceneManager.h"
+#include "prototype.h"
 
-int screenWidth = 800;
-int screenHeight = 450;
+int main() {
+    const int screenWidth = 800;
+    const int screenHeight = 450;
 
+    InitWindow(screenWidth, screenHeight, "NEA game");
+    SetTargetFPS(60);
+    DisableCursor();
 
+    // Create the models
+    Model testObject = LoadModelFromMesh(GenMeshCube(10, 10, 10));
+    Model playerModel = LoadModelFromMesh(GenMeshCube(5, 5, 5));
 
-int main(void){
-    
-    InitWindow(screenWidth,screenHeight,"NEA game");
-    Mesh a = GenMeshCube(10,10,10);
-    Model testObject = LoadModelFromMesh(a);
-    Scene testScene;
-    testScene.addObject(std::make_unique<Object>((Vector3){20,0.0f,30.0f},testObject));
-    testScene.addObject(std::make_unique<InteractiveObject>((Vector3){-20,0.0f,30.0f},testObject));
+    // Create the player
+    Player player(playerModel);
+    player.position = {0, 2.5f, 0};
 
-
-    //initializing player
-    Mesh playerMesh = GenMeshCube(5.0f,5.0f,5.0f);
-    Model playermodel = LoadModelFromMesh(playerMesh);
-    Player player(playermodel);
-    player.position = (Vector3){0.0f,0.0f,0.0f};
-
-    //initializing camera
-    Camera3D camera;
-    camera.position = (Vector3){0.0f,0.0f,0.0f};
-    camera.target = player.position;
+    // Create the camera
+    Camera3D camera = {0};
+    camera.position = {0, 0, 0};
+    camera.target = {0, 0, 1};
+    camera.up = {0, 1, 0};
     camera.fovy = 60.0f;
     camera.projection = CAMERA_PERSPECTIVE;
-    camera.up = {0.0f, 1.0f, 0.0f};
 
 
-    DisableCursor();
-    SetTargetFPS(60);
+    SceneManager sceneManager;
+    SetupPrototype(sceneManager, player, camera, testObject);
 
 
-    while (!WindowShouldClose())
-    {
+    while (!WindowShouldClose()) {
         float delta = GetFrameTime();
 
-
-        testScene.Play(player,camera,delta);
-
-
-        BeginDrawing();
-            ClearBackground(RAYWHITE);
-            BeginMode3D(camera);
-                DrawGrid(10,10);
-                player.draw();
-                testScene.DrawScene();
-            EndMode3D();
-            testScene.DrawUI();
-        EndDrawing(); 
+        sceneManager.Play(player, camera, delta);
     }
 
-    //once game has been closed
     CloseWindow();
     return 0;
 }
-
 
