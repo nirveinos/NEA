@@ -3,9 +3,22 @@
 #include "raylib.h"
 #include <vector>
 #include <memory>
+#include <queue>
 #include "Player.h"
 
 BoundingBox getOverLappingBox(BoundingBox a, BoundingBox b);
+class NPC;
+
+struct Instruction {
+    Vector3 position;
+    Vector3 target;
+    Vector3 up = {0.0f,0.0f,0.0f};
+
+    float time;
+
+    bool completed = false;
+};
+
 class Object{
     public:
         virtual ~Object() = default;
@@ -29,7 +42,9 @@ class Object{
 
 class InteractiveObject : public Object{
     public:
-        bool interacting;
+        bool interacted;
+        bool active = false;
+
         InteractiveObject();
         InteractiveObject(Vector3 Nposition,Model model);
         void Interact(void) override;
@@ -53,37 +68,54 @@ class Scene{
 
 class GameScene : public Scene{
     public:
-        InteractiveObject* nearbyObject = nullptr;
+        InteractiveObject* currentInteraction= nullptr;
+        std::queue<InteractiveObject*> interactions;
+        bool near = false;
+        NPC* nearbyNPC = nullptr;
 
-        void checkCollisions(Player& player);
+
+        void checkCollisions(Player& player , float dt);
         void Update(Player& player, Camera3D& camera, float delta) override;
         void DrawUI() override;
         void updateCamera(Camera3D& camera, Player& player) override;
 };
 
-
-struct CutsceneInstruction {
-    Vector3 position;
-    Vector3 target;
-    Vector3 up;
-
-    float time;
-
-    bool completed = false;
-};
-
 class CutScene : public Scene {
     private:
-        std::vector<CutsceneInstruction> instructions;
+        std::vector<Instruction> instructions;
+        Vector3 startPosition = {0, 0, 0};
 
         int currentInstructionIndex = 0;
+
         float currentMovementTimer = 0.0f;
 
         bool started = false;
-        Vector3 startPosition = {0, 0, 0};
+        
 
     public:
         void Update(Player& player, Camera3D& camera,float delta) override;
 
-        void addInstructions(const CutsceneInstruction newInstructions[],int number);
+        void addInstructions(const Instruction newInstructions[],int number);
+};
+
+class NPC : public InteractiveObject{
+    public:
+        std::vector<Vector3> path;
+        std::vector<std::string> dialogue;
+
+        Vector3 currentPath;
+        
+        int currentPathIndex = 0;
+        int currentDialogueIndex = -1;
+
+        float speed;
+
+        bool currentPathFinished = false;
+        bool shouldStop = false;
+        bool interacting = false;
+
+        void move(float delta);
+        void Interact() override;
+        NPC(Vector3 Nposition, Model Nmodel);
+
 };

@@ -58,16 +58,16 @@ void Object::Interact(void){
 InteractiveObject::InteractiveObject()
     :Object()
 {
-    interacting = false;
+    interacted = false;
 }
 InteractiveObject::InteractiveObject(Vector3 Nposition, Model Nmodel)
 : Object(Nposition,Nmodel)
 {
-    interacting = false;
+    interacted = false;
 }
 
 void InteractiveObject::Interact(void){
-    interacting = true;
+    interacted = true;
     std::cout<<"interacted with object"<<std::endl;
 }
 
@@ -95,11 +95,21 @@ void Scene::updateCamera(Camera3D& camera, Player& player){
 }
 
 //gamescene
-void GameScene::checkCollisions(Player& player){
-    nearbyObject = nullptr;
+void GameScene::checkCollisions(Player& player , float dt){
     for (auto& objectPtr : objects)
     {
         Object& object = *objectPtr;
+        NPC* npc = dynamic_cast<NPC*>(objectPtr.get());
+        if (npc != nullptr) {
+            npc->shouldStop = CheckCollisionBoxSphere(npc->box,player.position,player.interactionRadius);
+            if (npc->shouldStop) {
+                nearbyNPC = npc;
+            }
+            else if (nearbyNPC == npc) {
+                nearbyNPC = nullptr;
+            }
+        }
+
         if(CheckCollisionBoxes(player.box,object.box)){
             BoundingBox overlap = getOverLappingBox(player.box,object.box);
             float overlapX = overlap.max.x - overlap.min.x;
@@ -107,7 +117,6 @@ void GameScene::checkCollisions(Player& player){
             float overlapZ = overlap.max.z - overlap.min.z;
             
             float minOverlap = fminf(overlapX,fminf(overlapY,overlapZ));
-            float dt = GetFrameTime();
             float down = player.verticalVelocity > 0 ? 1.0f : -0.25f;
             if (minOverlap == overlapX){
                 if (player.position.x < object.position.x)
@@ -142,21 +151,35 @@ void GameScene::checkCollisions(Player& player){
                 player.verticalVelocity -= object.sideFriction * dt * down;
             }
         }
-        if (CheckCollisionBoxSphere(object.box,player.position,player.interactionRadius))
-        {
-            auto* interactive = dynamic_cast<InteractiveObject*>(&object);
+    }
+    if (currentInteraction == nullptr) {
+        if (interactions.empty()) {
+            near = false;
+            return;
+        }
 
-            if (interactive && !interactive->interacting)
-            {
-                nearbyObject = interactive;
+        currentInteraction = interactions.front();
+    }
 
-                if (IsKeyPressed(KEY_E))
-                {
-                    interactive->Interact();
-                    if (interactive->interacting){
-                        finished = true;
-                    }
-                }
+    near = CheckCollisionBoxSphere(
+        currentInteraction->box,
+        player.position,
+        player.interactionRadius
+    );
+
+    if (!near) return;
+
+    if (IsKeyPressed(KEY_E)) {
+        currentInteraction->Interact();
+
+        if (currentInteraction->interacted) {
+            interactions.pop();
+
+            if (interactions.empty()) {
+                currentInteraction = nullptr;
+                finished = true;
+            } else {
+                currentInteraction = interactions.front();
             }
         }
     }
@@ -164,34 +187,85 @@ void GameScene::checkCollisions(Player& player){
 
 void GameScene::Update(Player& player , Camera3D& camera , float delta){
     player.move(delta);
-    checkCollisions(player);
+
+    for (auto& object : objects) {
+        NPC* npc = dynamic_cast<NPC*>(object.get());
+
+        if (npc != nullptr) {
+            npc->move(delta);
+        }
+    }
+    checkCollisions(player , delta);
     updateCamera(camera,player);
 }
 
 void GameScene::DrawUI()
 {
-    if (nearbyObject == nullptr) return;
+    if (nearbyNPC != nullptr && nearbyNPC != currentInteraction) {
+        const char* message =
+            "Sorry, you must complete something before you come back";
+
+        int fontSize = 20;
+        int padding = 20;
+        int textWidth = MeasureText(message, fontSize);
+        int boxWidth = textWidth + padding * 2;
+        int boxHeight = fontSize + padding * 2;
+
+        int screenX = (GetScreenWidth() - boxWidth) / 2;
+        int screenY = GetScreenHeight() - 120;
+
+        DrawRectangle(
+            screenX, screenY,
+            boxWidth, boxHeight,
+            Fade(BLACK, 0.8f)
+        );
+
+        DrawText(
+            message,
+            screenX + padding,
+            screenY + padding,
+            fontSize,
+            WHITE
+        );
+
+        return;
+    }
+
+    if (!near || currentInteraction == nullptr) return;
 
     const char* message = "[E] Press E to interact";
 
+    NPC* npc = dynamic_cast<NPC*>(currentInteraction);
+
+    if (npc != nullptr && npc->interacting) {
+        if (npc->currentDialogueIndex < npc->dialogue.size()) {
+            message = npc->dialogue[npc->currentDialogueIndex].c_str();
+        }
+    }
+
     int fontSize = 20;
+    int padding = 20;
+
     int textWidth = MeasureText(message, fontSize);
 
-    int screenX = (GetScreenWidth() - textWidth) / 2;
-    int screenY = GetScreenHeight() - 100;
+    int boxWidth = textWidth + padding * 2;
+    int boxHeight = fontSize + padding * 2;
+
+    int screenX = (GetScreenWidth() - boxWidth) / 2;
+    int screenY = GetScreenHeight() - 120;
 
     DrawRectangle(
-        screenX - 12,
-        screenY - 8,
-        textWidth + 24,
-        fontSize + 16,
-        Fade(BLACK, 0.75f)
+        screenX,
+        screenY,
+        boxWidth,
+        boxHeight,
+        Fade(BLACK, 0.8f)
     );
 
     DrawText(
         message,
-        screenX,
-        screenY,
+        screenX + padding,
+        screenY + padding,
         fontSize,
         WHITE
     );
@@ -227,12 +301,12 @@ void GameScene::updateCamera(Camera3D& camera, Player& player)
 //cutscene
 void CutScene::Update(Player& player,Camera3D& camera,float delta) {
     // Finish if there are no instructions left
-    if (currentInstructionIndex >= instructions.size()) {
+    if (currentInstructionIndex >= instructions.size() || IsKeyPressed(KEY_SPACE)) {
         finished = true;
         return;
     }
 
-    CutsceneInstruction& instruction = instructions[currentInstructionIndex];
+    Instruction& instruction = instructions[currentInstructionIndex];
 
     if (!started) {
         startPosition = camera.position;
@@ -265,8 +339,56 @@ void CutScene::Update(Player& player,Camera3D& camera,float delta) {
     }
 }
 
-void CutScene::addInstructions(const CutsceneInstruction newInstructions[],int number) {
+void CutScene::addInstructions(const Instruction newInstructions[],int number) {
     for (int i = 0; i < number; i++) {
         instructions.emplace_back(newInstructions[i]);
     }
+}
+
+void NPC::move(float delta)
+{
+    if (interacting || path.empty() || shouldStop) return;
+
+    Vector3 direction = Vector3Subtract(currentPath, position);
+    float distance = Vector3Length(direction);
+
+    if (distance < 0.1f) {
+        currentPathIndex = (currentPathIndex + 1) % path.size();
+        currentPath = path[currentPathIndex];
+        return;
+    }
+
+    direction = Vector3Normalize(direction);
+    position = Vector3Add(
+        position,
+        Vector3Scale(direction, speed * delta)
+    );
+    box.min = {
+        position.x - size.x/2,
+        position.y - size.y / 2.0f,
+        position.z - size.z/2
+    };
+
+    box.max = {
+        position.x + size.x/2,
+        position.y + size.y / 2.0f,
+        position.z + size.z/2
+    };
+}
+
+void NPC::Interact()
+{
+    interacting = true;
+
+    if (currentDialogueIndex + 1 >= dialogue.size()) {
+        interacted = true;
+        interacting = false;
+        return;
+    }
+
+    currentDialogueIndex++;
+}
+NPC::NPC(Vector3 Nposition, Model Nmodel)
+    : InteractiveObject(Nposition, Nmodel)
+{
 }

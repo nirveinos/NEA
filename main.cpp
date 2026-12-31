@@ -38,10 +38,11 @@ int main() {
     while (!WindowShouldClose()) {
         float delta = GetFrameTime();
 
-        sceneManager.Play(player, camera, delta);
+        sceneManager.Play(player, camera, delta);   
     }
 
     CloseWindow();
     return 0;
 }
 
+ 
